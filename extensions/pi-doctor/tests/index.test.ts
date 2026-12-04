@@ -6,9 +6,11 @@ describe("entry point do pi-doctor", () => {
 		const commands = new Map<string, unknown>();
 		const tools = new Map<string, unknown>();
 		const handlers = new Map<string, unknown>();
+		const renderers = new Map<string, boolean>();
 		const pi = {
 			registerCommand: (name: string, definition: unknown) => commands.set(name, definition),
 			registerTool: (definition: { name: string }) => tools.set(definition.name, definition),
+			registerMessageRenderer: (customType: string) => renderers.set(customType, true),
 			on: (event: string, handler: unknown) => handlers.set(event, handler),
 			sendMessage: () => {},
 		};
@@ -18,5 +20,6 @@ describe("entry point do pi-doctor", () => {
 		expect(commands.has("doctor")).toBe(true);
 		expect(tools.has("doctor_check")).toBe(true);
 		expect(handlers.has("session_start")).toBe(true);
+		expect(renderers.has("doctor_report")).toBe(true);
 	});
 });

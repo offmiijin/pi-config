@@ -39,6 +39,7 @@ import {
 	resolvePackage,
 	defaultPkgRoots,
 	getRendererCommand,
+	renderDoctorReport,
 } from "../index.ts";
 
 afterEach(() => {
@@ -199,5 +200,55 @@ describe("buildReportText", () => {
 		expect(text).toContain("Fix: cd /x && npm ci");
 		expect(text).toContain("1 pendência(s)");
 		expect(text).toContain("✅ Node runtime: v22.5.0");
+	});
+});
+
+describe("renderDoctorReport", () => {
+	const fakeTheme = {
+		fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
+		bg: (_color: string, text: string) => text,
+		bold: (text: string) => `*${text}*`,
+	};
+	const fakeTui = {
+		Box: class {
+			lines: string[] = [];
+			constructor(_px?: number, _py?: number, _bg?: (t: string) => string) {}
+			addChild(child: { render?: (w: number) => string[] }) {
+				this.lines.push(...(child.render?.(200) ?? []));
+			}
+		},
+		Text: class {
+			constructor(private text: string) {}
+			render() {
+				return this.text.split("\n");
+			}
+		},
+	};
+
+	it("colore cada status com a cor do tema", () => {
+		const checks = [
+			{ id: "node", label: "Node runtime", status: "ok" as const, detail: "v24.0.0" },
+			{ id: "rg", label: "ripgrep", status: "warn" as const, detail: "não encontrado", fix: "sudo pacman -S ripgrep" },
+			{ id: "npm", label: "npm CLI", status: "error" as const, detail: "não encontrado" },
+		];
+		const component = renderDoctorReport(fakeTui as never, { checks, os: { id: "arch", idLike: [], name: "Arch" }, pm: "pacman" }, fakeTheme) as unknown as { lines: string[] };
+		const out = component.lines.join("\n");
+		expect(out).toContain("<success>✅ Node runtime</success>");
+		expect(out).toContain("<warning>⚠️ ripgrep</warning>");
+		expect(out).toContain("<error>❌ npm CLI</error>");
+		expect(out).toContain("<dim>Fix: sudo pacman -S ripgrep</dim>");
+		expect(out).toContain("<error>1 pendência(s)</error>");
+		expect(out).toContain("<success>1 ok</success>");
+	});
+
+	it("sem dados estruturados → undefined (renderer padrão do pi)", () => {
+		expect(renderDoctorReport(fakeTui as never, undefined, fakeTheme)).toBeUndefined();
+	});
+
+	it("tema sem a cor pedida não quebra a renderização", () => {
+		const partialTheme = { ...fakeTheme, fg: () => { throw new Error("Unknown theme color"); } };
+		const checks = [{ id: "node", label: "Node runtime", status: "ok" as const, detail: "v24.0.0" }];
+		const component = renderDoctorReport(fakeTui as never, { checks }, partialTheme) as unknown as { lines: string[] };
+		expect(component.lines.join("\n")).toContain("✅ Node runtime: v24.0.0");
 	});
 });
