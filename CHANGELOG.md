@@ -12,6 +12,7 @@
 
 ### Changed
 
+- Documentação: atualiza os READMEs de `pi-agent-type`, `pi-changelog`, `pi-doctor`, `pi-document`, `pi-github`, `pi-hooks`, `pi-panels`, `pi-project-context` e `pi-status-bar` para refletir o comportamento atual, mantendo os detalhes de `pi-github` e `pi-panels` em READMEs únicos.
 - `pi-memory`: o modelo de extração usa `settings.json` (`defaultProvider`/`defaultModel`) como padrão, lido ao vivo; override explícito continua valendo.
 - `pi-memory`: consolidação passa a ocorrer na compactação (imediato) e no início da sessão seguinte ao fim (pendência marcada no `shutdown`); remove os gatilhos automáticos por turno (tokens/episódios/sinal forte).
 - `pi-memory`: extração automática é estritamente `project-scoped`; memórias globais só via `memory_save` manual.
