@@ -9,7 +9,7 @@ Esta pasta explica a organização interna de `pi-sandbox`. O README da extensã
 | [Arquitetura](architecture.md) | Inicialização e encerramento de sessão, registro de tools e comportamento fail-closed. |
 | [Configuração](configuration.md) | Precedência dos arquivos, validação, perfis, mounts e opções do menu `/sandbox`. |
 | [Executor](executor.md) | Construção dos argumentos do bubblewrap, mounts, ambiente, Seccomp, Landlock e ciclo dos processos. |
-| [Tools](tools.md) | Adaptadores das tools do pi, tool `verify`, saída do bash e bloqueio de instalação no bash normal. |
+| [Tools](tools.md) | Adaptadores das tools do pi, saída do bash e bloqueio de instalação no bash normal. |
 | [Worktrees](worktrees.md) | Workspaces Git temporários, modo `in-place`, branch, leases, cleanup e preview. |
 | [Quarentena](quarantine.md) | Download isolado, execução offline, instalação segura de dependências e promoção de artefatos. |
 | [Portabilidade e build](portability.md) | Paths de sistema, detecção de arquitetura, helper Landlock, filtro Seccomp e testes. |

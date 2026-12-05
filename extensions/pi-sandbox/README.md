@@ -52,7 +52,6 @@ seguros na origem:
 | `find`/glob | caminhos preservados; `.git` e `node_modules` ignorados pelo backend sandbox | limite solicitado pela tool e 50 KiB do Pi |
 | `ls` | entradas preservadas e ordenadas pela tool built-in | 500 entradas e 50 KiB do Pi |
 | `bash` | JSON válido minificado; testes e logs filtrados somente por comando inequívoco | saída desconhecida permanece intacta, além do limite nativo |
-| `verify` | cada verificação conserva seu status e saída limitada | continua após falha individual |
 
 Toda saída limitada recebe um aviso no resultado. Código, diffs, configurações e
 texto desconhecido não são compactados semanticamente.
@@ -68,7 +67,6 @@ texto desconhecido não são compactados semanticamente.
 | `grep` | ✅ rg via bwrap |
 | `find` | ✅ find via bwrap |
 | `ls` | ✅ stat + ls via bwrap |
-| `verify` | ✅ scripts do projeto por bash sandboxed |
 | `!comando` | ✅ user bash via bwrap |
 
 ## Filesystem
@@ -147,20 +145,6 @@ o worktree.
 Os caches de npm e pip permanecem no projeto original para sobreviver à remoção
 do worktree. Clones são criados no cache da sessão dentro do worktree. O projeto
 original não é exposto como um todo.
-
-## Verificação do projeto
-
-A tool `verify` executa, dentro do sandbox, os scripts disponíveis no `package.json`:
-
-- `test`
-- `typecheck`
-- `lint`
-- `build`
-
-A seleção é opcional (`checks`) e o package manager é detectado pelo lockfile.
-Falhas individuais não interrompem as verificações seguintes; o resultado inclui
-status, exit code e saída limitada de cada etapa. A tool não aceita comandos
-arbitrários.
 
 ## Configuração
 
