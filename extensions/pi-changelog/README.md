@@ -1,18 +1,18 @@
 # pi-changelog
 
-Mostra o `CHANGELOG.md` da versão atual do pi-config dentro do chat, usando o tema do pi.
+Registra o comando `/pi-changelog` para mostrar um arquivo `CHANGELOG.md` como entrada Markdown colorida no chat, usando o tema atual do Pi. O conteúdo é acrescentado visualmente ao histórico e não é enviado ao modelo como uma nova mensagem.
 
-## Uso
+## Arquivo exibido
+
+Por padrão, lê:
 
 ```text
-/pi-changelog
+~/.pi/agent/CHANGELOG.md
 ```
 
-A extensão registra uma entrada renderizada em Markdown e não depende de um componente TUI customizado.
+A extensão não consulta releases remotos nem descobre automaticamente a versão do pacote: ela lê o arquivo configurado e exibe seu conteúdo.
 
-## Configuração
-
-Por padrão, o comando lê `~/.pi/agent/CHANGELOG.md`. Para usar outro arquivo, configure `config.json` na extensão:
+Para usar outro arquivo, crie `config.json` no diretório da extensão:
 
 ```json
 {
@@ -20,9 +20,13 @@ Por padrão, o comando lê `~/.pi/agent/CHANGELOG.md`. Para usar outro arquivo, 
 }
 ```
 
-O caminho aceita `~` e caminhos relativos são resolvidos a partir do diretório da extensão. Se o arquivo de configuração estiver ausente, o caminho padrão será usado. Um `changelogPath` inválido gera um aviso e também usa o caminho padrão.
+`changelogPath` aceita `~` e caminhos absolutos. Caminhos relativos são resolvidos a partir do diretório da extensão. Se `config.json` estiver ausente, o caminho padrão é usado; se o JSON ou o valor de `changelogPath` forem inválidos, a extensão avisa e volta ao padrão.
+
+Se o arquivo não existir ou não puder ser lido, o comando mostra uma notificação com o problema. Um changelog vazio produz uma notificação informativa. O componente visual usa o renderer Markdown do `pi-tui`, sem um widget TUI customizado.
 
 ## Testes
+
+Na raiz do repositório:
 
 ```bash
 npm run test:pi-changelog

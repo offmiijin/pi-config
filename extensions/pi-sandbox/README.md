@@ -1,6 +1,6 @@
-# Dev Sandbox
+# pi-sandbox
 
-Sandbox de desenvolvimento via bubblewrap para pi.
+Sandbox de desenvolvimento via bubblewrap para o Pi. Este README explica o fluxo de isolamento, o workspace, os perfis e a configuração; os [documentos dos módulos](docs/README.md) detalham cada componente.
 
 ## Instalação
 
@@ -20,20 +20,23 @@ sudo apt install bubblewrap
 > executam no host. Para rodar sem isolamento, use `pi --no-sandbox`
 > explicitamente (ou `enabled: false` na configuração global).
 
-## Arquitetura de Proteção (3 camadas)
+## Arquitetura de proteção
+
+A extensão substitui as operações de filesystem e processo das tools built-in por adaptadores que executam comandos dentro de namespaces bubblewrap. O isolamento usa quatro mecanismos do kernel e perfis com limites diferentes:
 
 ```
-┌─────────────────────────────────┐
-│ security-guard.ts (mínimo)      │ ← Soft boundary
-│  Fork bomb / curl\|bash / eval  │   Só o que o sandbox NÃO isola
-├─────────────────────────────────┤
-│ pi-sandbox                     │ ← Hard boundary (kernel)
-│  Namespaces (bwrap)             │   Filesystem isolado
-│  Capabilities (--cap-drop ×18)  │   Poderes de root removidos
-│  Seccomp (BPF ×33 syscalls)     │   Syscalls perigosas bloqueadas
-│  Perfis fetch/quarantine        │   Download/execução sem workspace
-└─────────────────────────────────┘
+┌──────────────────────────────────────────┐
+│ pi-sandbox                               │
+│  Namespaces (bubblewrap)                 │ filesystem, rede, HOME e processos
+│  Capabilities (--cap-drop)               │ remove capacidades Linux
+│  Seccomp BPF                             │ bloqueia syscalls selecionadas
+│  Landlock                               │ allowlist adicional de filesystem
+│  denyFilePatterns                        │ mascara arquivos sensíveis
+│  fetch / quarantine                      │ downloads e execução sem workspace
+└──────────────────────────────────────────┘
 ```
+
+A extensão não é uma máquina virtual: compartilha o kernel e o usuário do host. No perfil normal o workspace é read-write; mounts adicionais também ampliam o acesso. `pi-hooks/security-guard.ts` é uma extensão separada e pode acrescentar verificações de comandos, mas não substitui o isolamento do kernel. Veja [Arquitetura](docs/architecture.md) e [Executor](docs/executor.md) para o fluxo e detalhes das camadas.
 
 ## Política de saída das tools
 
@@ -49,6 +52,7 @@ seguros na origem:
 | `find`/glob | caminhos preservados; `.git` e `node_modules` ignorados pelo backend sandbox | limite solicitado pela tool e 50 KiB do Pi |
 | `ls` | entradas preservadas e ordenadas pela tool built-in | 500 entradas e 50 KiB do Pi |
 | `bash` | JSON válido minificado; testes e logs filtrados somente por comando inequívoco | saída desconhecida permanece intacta, além do limite nativo |
+| `verify` | cada verificação conserva seu status e saída limitada | continua após falha individual |
 
 Toda saída limitada recebe um aviso no resultado. Código, diffs, configurações e
 texto desconhecido não são compactados semanticamente.
@@ -64,6 +68,7 @@ texto desconhecido não são compactados semanticamente.
 | `grep` | ✅ rg via bwrap |
 | `find` | ✅ find via bwrap |
 | `ls` | ✅ stat + ls via bwrap |
+| `verify` | ✅ scripts do projeto por bash sandboxed |
 | `!comando` | ✅ user bash via bwrap |
 
 ## Filesystem
@@ -404,12 +409,11 @@ vitest run
 npx --no-install vitest run
 ```
 
-- **Unit** (~107): `buildBwrapArgs` (mounts, whitelist de env, deny scan),
-  merge de config, caches, tools grep/ops — sem bwrap, rápidos.
-- **Integração** (7): bwrap real (echo, stdin, /usr read-only, `.env` mascarado,
-  `/tmp` efêmero, env custom, timeout). Pulados automaticamente se o ambiente
-  já estiver dentro de um sandbox com seccomp (SIGSYS = exit 159) ou sem
-  bubblewrap — rodam no host/CI.
+- **Unitários**: argumentos de `buildBwrapArgs` (mounts, whitelist de env,
+  deny scan), configuração, caches, tools e demais módulos.
+- **Integração**: exercitam bubblewrap real (echo, stdin, `/usr` read-only,
+  `.env` mascarado, `/tmp` efêmero, env custom, timeout). Podem ser pulados
+  quando o ambiente não permite iniciar bubblewrap/namespaces.
 
 ## Dependências
 
