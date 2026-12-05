@@ -29,7 +29,7 @@ São camadas de defesa em profundidade, não uma máquina virtual: o processo co
 
 ## Perfis e ferramentas
 
-- **`normal`**: usado pelas tools comuns do pi, incluindo `read`, `write`, `edit`, `bash`, `find`, `ls`, `grep` e `verify`. O workspace está disponível para o trabalho de desenvolvimento.
+- **`normal`**: usado pelas tools comuns do pi, incluindo `read`, `write`, `edit`, `bash`, `find`, `ls` e `grep`. O workspace está disponível para o trabalho de desenvolvimento.
 - **`fetch`**: usado por `sandbox_fetch`; grava na área de downloads, não monta o workspace e pode ter rede conforme os controles do perfil.
 - **`quarantine`**: usado por `sandbox_quarantine_exec`; não monta o workspace e não compartilha rede. Monta somente diretório de execução e caches configurados.
 

@@ -18,7 +18,7 @@ O snapshot derivado é gravado em `.pi/project-context.json`, com versão do for
 
 Um resumo compacto é acrescentado ao system prompt antes de cada resposta. A extensão atualiza o contexto no início da sessão e ao navegar pela árvore da sessão (`session_tree`). Se o `pi-sandbox` anunciar um workspace efetivo, a detecção e o cache usam esse workspace; no encerramento do sandbox, volta ao diretório normal.
 
-O arquivo pode ser consumido por outras ferramentas, como `verify` do `pi-sandbox`. Esse consumidor verifica a atualidade do snapshot em relação ao `package.json` antes de reutilizar os comandos.
+O arquivo pode ser consumido por outras ferramentas. Cabe a cada consumidor verificar a atualidade do snapshot em relação ao `package.json` antes de reutilizar os comandos.
 
 ## Testes
 
