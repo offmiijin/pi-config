@@ -76,7 +76,37 @@ interface Pi {
 		},
 	): void;
 	registerTool(def: PiToolDefinition): void;
-	sendMessage(msg: { customType: string; content: string; display?: boolean }): void;
+	registerMessageRenderer(
+		customType: string,
+		renderer: (
+			message: { content: string; details?: unknown },
+			options: { expanded: boolean; outputPad: number },
+			theme: DoctorTheme,
+		) => TuiComponent | undefined,
+	): void;
+	sendMessage(msg: {
+		customType: string;
+		content: string;
+		display?: boolean;
+		details?: unknown;
+	}): void;
+}
+
+/** Subconjunto do Theme do pi usado pelo relatório (sem import de pi-tui). */
+export interface DoctorTheme {
+	fg(color: string, text: string): string;
+	bg(color: string, text: string): string;
+	bold(text: string): string;
+}
+
+/** Construtoras do pi-tui necessárias para renderizar o relatório. */
+export interface TuiComponent {
+	addChild(component: unknown): void;
+}
+
+export interface TuiComponents {
+	Box: new (paddingX?: number, paddingY?: number, bgFn?: (text: string) => string) => TuiComponent;
+	Text: new (text?: string, paddingX?: number, paddingY?: number) => unknown;
 }
 
 // ── Constantes ────────────────────────────────────────────────────────────
@@ -531,6 +561,75 @@ const STATUS_ICON: Record<CheckStatus, string> = {
 	error: "❌",
 };
 
+/** Cor do tema por status — deixa sucesso/erro visíveis de imediato. */
+export const STATUS_COLOR: Record<CheckStatus, string> = {
+	ok: "success",
+	info: "muted",
+	warn: "warning",
+	error: "error",
+};
+
+export function countStatuses(checks: DoctorCheck[]): Record<CheckStatus, number> {
+	return checks.reduce<Record<CheckStatus, number>>(
+		(acc, c) => ({ ...acc, [c.status]: acc[c.status] + 1 }),
+		{ ok: 0, info: 0, warn: 0, error: 0 },
+	);
+}
+
+/**
+ * Renderiza o relatório no TUI com uma cor por status.
+ * Usa os dados estruturados em `details` (o `content` continua sendo o texto
+ * plano entregue ao LLM). Retorna undefined se não houver dados — o pi cai
+ * no renderer padrão.
+ */
+export function renderDoctorReport(
+	tui: TuiComponents,
+	details: unknown,
+	theme: DoctorTheme,
+): TuiComponent | undefined {
+	const data = details as
+		| { checks?: DoctorCheck[]; os?: OsRelease; pm?: string | null }
+		| undefined;
+	const checks = data?.checks;
+	if (!Array.isArray(checks) || checks.length === 0) return undefined;
+
+	// Tema pode não definir todas as cores; degrada para texto sem cor.
+	const fg = (color: string, text: string): string => {
+		try {
+			return theme.fg(color, text);
+		} catch {
+			return text;
+		}
+	};
+
+	const counts = countStatuses(checks);
+	const lines: string[] = [
+		theme.bold("🧑‍⚕️ Pi Doctor — diagnóstico das extensões"),
+		fg(
+			"muted",
+			`Sistema: ${data?.os?.name || "desconhecido"}${data?.pm ? ` · pacotes: ${data.pm}` : ""}`,
+		),
+		"",
+	];
+
+	for (const c of checks) {
+		const color = STATUS_COLOR[c.status];
+		lines.push(`${fg(color, `${STATUS_ICON[c.status]} ${c.label}`)}: ${fg("customMessageText", c.detail ?? "")}`);
+		if (c.fix) lines.push(`   ${fg("dim", `Fix: ${c.fix}`)}`);
+	}
+
+	lines.push("");
+	lines.push(
+		`Resumo: ${fg("success", `${counts.ok} ok`)} · ${fg("muted", `${counts.info} info`)} · ` +
+			`${fg("warning", `${counts.warn} aviso(s)`)} · ${fg("error", `${counts.error} pendência(s)`)}`,
+	);
+	if (counts.error > 0) lines.push("", "Após corrigir, reinicie o pi ou execute /reload.");
+
+	const box = new tui.Box(1, 1, (text) => theme.bg("customMessageBg", text));
+	box.addChild(new tui.Text(lines.join("\n"), 0, 0));
+	return box;
+}
+
 export function buildReportText(checks: DoctorCheck[], os?: OsRelease, pm?: string | null): string {
 	const header = [
 		"🧑⚕️ Pi Doctor — diagnóstico das extensões",
@@ -541,10 +640,7 @@ export function buildReportText(checks: DoctorCheck[], os?: OsRelease, pm?: stri
 		const line = `${STATUS_ICON[c.status]} ${c.label}: ${c.detail ?? ""}`;
 		return c.fix ? `${line}\n   Fix: ${c.fix}` : line;
 	});
-	const counts = checks.reduce<Record<CheckStatus, number>>(
-		(acc, c) => ({ ...acc, [c.status]: acc[c.status] + 1 }),
-		{ ok: 0, info: 0, warn: 0, error: 0 },
-	);
+	const counts = countStatuses(checks);
 	const summary = `Resumo: ${counts.ok} ok · ${counts.info} info · ${counts.warn} aviso(s) · ${counts.error} pendência(s)`;
 	const footnote =
 		counts.error > 0
@@ -558,13 +654,35 @@ export function buildReportText(checks: DoctorCheck[], os?: OsRelease, pm?: stri
 export default async function (pi: Pi): Promise<void> {
 	let autoNotified = false;
 
+	// Renderer colorido do doctor_report: pacotes npm podem faltar, então o
+	// import do pi-tui é tolerante — sem ele o pi usa o renderer padrão.
+	let tui: TuiComponents | null = null;
+	try {
+		tui = (await import("@earendil-works/pi-tui")) as unknown as TuiComponents;
+	} catch {
+		tui = null;
+	}
+	if (tui) {
+		const components = tui;
+		pi.registerMessageRenderer("doctor_report", (message, _options, theme) =>
+			renderDoctorReport(components, message.details, theme),
+		);
+	}
+
 	const buildReport = async (withNetwork: boolean) => {
 		const checks = await runChecks({
 			pkgRoots: defaultPkgRoots(),
 			skipNetwork: !withNetwork,
 		});
-		const text = buildReportText(checks, readOsRelease(), detectPackageManager());
-		pi.sendMessage({ customType: "doctor_report", content: text, display: true });
+		const os = readOsRelease();
+		const pm = detectPackageManager();
+		const text = buildReportText(checks, os, pm);
+		pi.sendMessage({
+			customType: "doctor_report",
+			content: text,
+			display: true,
+			details: { checks, os, pm },
+		});
 		return text;
 	};
 
@@ -587,14 +705,21 @@ export default async function (pi: Pi): Promise<void> {
 		if (errors.length === 0) return; // sem pendências → silêncio (sem spam)
 
 		const warns = checks.filter((c) => c.status === "warn");
-		const text = buildReportText(checks, readOsRelease(), detectPackageManager());
+		const os = readOsRelease();
+		const pm = detectPackageManager();
+		const text = buildReportText(checks, os, pm);
 		if (ctx.hasUI) {
 			ctx.ui.notify(
 				`🧑⚕️ Pi Doctor: ${errors.length} pendência(s) de dependências (${warns.length} aviso(s)). Rode /doctor para detalhes.`,
 				"error",
 			);
 		}
-		pi.sendMessage({ customType: "doctor_report", content: text, display: true });
+		pi.sendMessage({
+			customType: "doctor_report",
+			content: text,
+			display: true,
+			details: { checks, os, pm },
+		});
 	});
 
 	// ── Tool doctor_check (para o LLM) ───────────────

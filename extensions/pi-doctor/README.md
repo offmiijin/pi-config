@@ -1,38 +1,37 @@
 # pi-doctor
 
-Diagnóstico inicial das dependências e artefatos das extensões do pi.
+Diagnostica dependências e recursos usados pelas extensões do Pi e sugere comandos de instalação conforme a distribuição Linux detectada. A extensão é intencionalmente independente de pacotes npm externos e usa módulos nativos do Node para continuar carregando mesmo quando as dependências de outras extensões estão incompletas.
 
 ## Verificações
 
-- versão mínima do Node e disponibilidade do npm;
-- pacotes npm usados pelas extensões;
-- binários como bubblewrap, ripgrep, git, gh e pdftotext;
-- artefatos e capacidades necessários ao `pi-sandbox`;
-- Docker/SearXNG quando aplicável, incluindo o serviço inativo e o comando para ativá-lo;
-- renderer Playwright opcional e extração de PDF via Poppler, indicando os recursos inativos.
+O relatório pode incluir:
 
-A extensão não depende de pacotes npm externos, para continuar carregando mesmo quando outras extensões estão incompletas. As verificações de arquivos e binários confirmam principalmente presença e disponibilidade básica; elas não substituem um teste completo de execução do sandbox ou do serviço.
+- Node.js (mínimo `24.0.0`), CLI do npm e pacotes npm de runtime das extensões.
+- Binários `bubblewrap`, `ripgrep`, `git`, `gh`, `curl` e `pdftotext`.
+- Renderer Playwright opcional do `pi-web-search` e disponibilidade de Docker/socket.
+- Artefatos do `pi-sandbox` (`seccomp.bpf` e `landlock-exec`), execução do probe de ABI Landlock e disponibilidade de user namespaces.
+- ABI Landlock do kernel e, quando solicitada, resposta do SearXNG local.
 
-O renderer Playwright é resolvido com a mesma precedência do `pi-web-search`: `PI_WEB_RENDERER_COMMAND`, `renderer.command` em `~/.config/pi-web-search/config.json` e, por fim, o caminho padrão.
+Os resultados têm status `ok`, `info`, `warn` ou `error`. Recursos opcionais e modos degradados aparecem como informação/aviso; `error` representa uma pendência crítica. As verificações de arquivos e binários comprovam presença ou disponibilidade básica, não substituem um teste completo de execução do sandbox, OCR, Docker ou renderer.
 
-## Uso
+## Como executar
 
-- `/doctor` mostra o relatório completo;
-- `doctor_check` expõe o relatório para o agente;
-- pendências são notificadas no `session_start`.
+- `/doctor` gera o relatório completo e inclui um probe de rede local do SearXNG em `localhost:4000`.
+- `doctor_check` expõe um diagnóstico sem probe de rede para apoiar troubleshooting do agente.
+- Em `session_start`, a extensão executa verificações sem rede e só exibe relatório/notificação quando há status `error`; não gera aviso quando não existem pendências críticas.
+
+O registro de `doctor_check` é tolerante à ausência de `typebox`: tenta importá-lo dinamicamente e usa um schema JSON simples como alternativa. A descoberta de dependências também procura os pacotes nas raízes `node_modules` do agente e das extensões.
 
 ## Testes
 
-A suíte unitária usa mocks para testar degradações, mapeamentos e o formato do relatório:
+A suíte unitária usa mocks:
 
 ```bash
 npm run test:pi-doctor
 ```
 
-A verificação de smoke consulta o ambiente real e falha quando há pendências críticas:
+O smoke test executa probes contra o ambiente real, sem probe de rede, e falha apenas quando encontra status `error`:
 
 ```bash
 npm run doctor:check
 ```
-
-Os status `warn` e `info` representam recursos opcionais ou modos degradados; somente `error` é considerado uma pendência crítica pelo smoke test.

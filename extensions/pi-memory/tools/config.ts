@@ -9,10 +9,14 @@ import { DynamicBorder, type ExtensionAPI, type ExtensionContext } from "@earend
 import { Container, Input, SelectList, Text, matchesKey } from "@earendil-works/pi-tui";
 import { getMemoryArgumentCompletions } from "../command-completions.ts";
 import {
+	clearModelProcessorConfig,
 	getModelProcessorConfig,
+	resolveModelProcessorConfig,
 	saveModelProcessorConfig,
 	type MemoryModelConfig,
 } from "../memory/config.ts";
+import { buildMemoryChecks, buildMemoryReportText } from "./status.ts";
+import type { ToolState } from "./state.ts";
 
 interface RegistryModel {
 	provider: string;
@@ -52,9 +56,9 @@ export function availableAuthenticatedModels(ctx: ConfigContext): RegistryModel[
 		.sort((a, b) => modelKey(a).localeCompare(modelKey(b)));
 }
 
-export function modelLabels(models: RegistryModel[], current: MemoryModelConfig): string[] {
+export function modelLabels(models: RegistryModel[], current: MemoryModelConfig | null): string[] {
 	return models.map((model) => {
-		const selected = modelKey(model) === modelKey(current) ? "● " : "  ";
+		const selected = current && modelKey(model) === modelKey(current) ? "● " : "  ";
 		return `${selected}${model.id} [${model.provider}]`;
 	});
 }
@@ -157,7 +161,7 @@ async function chooseModelProcessor(ctx: ConfigContext): Promise<void> {
 		return;
 	}
 
-	const current = getModelProcessorConfig();
+	const current = getModelProcessorConfig() ?? models[0];
 	const labels = modelLabels(models, current);
 	const selected = await selectModel(ctx, models, labels);
 	if (selected === undefined) return;
@@ -173,7 +177,7 @@ async function chooseModelProcessor(ctx: ConfigContext): Promise<void> {
 	}
 }
 
-export function registerMemoryConfig(pi: ExtensionAPI): void {
+export function registerMemoryConfig(pi: ExtensionAPI, state?: ToolState): void {
 	pi.registerCommand("memory", {
 		description: "Configurações da memória persistente; use /memory info para informações",
 		getArgumentCompletions: getMemoryArgumentCompletions,
@@ -181,28 +185,56 @@ export function registerMemoryConfig(pi: ExtensionAPI): void {
 			const ctx = rawCtx as unknown as ConfigContext;
 			const command = args.trim();
 			if (command === "info") {
-				const configured = getModelProcessorConfig();
-				ctx.ui.notify(
-					[
-						"Memória persistente",
-						"",
-						`Model processor: ${modelKey(configured)}`,
-						"Autenticação: reutiliza as credenciais configuradas no Pi",
-					].join("\n"),
-					"info",
-				);
+				// Relatório estilo doctor: header + checks com ícones + resumo.
+				// Espelha pi-doctor/buildReportText e envia via sendMessage
+				// (display:true) como o /doctor faz.
+				const { model, source } = resolveModelProcessorConfig();
+				const checks = state
+					? buildMemoryChecks(state, model, source)
+					: [
+							{
+								id: "pipeline",
+								label: "Pipeline de extração",
+								status: "error" as const,
+								detail: "indisponível (sem estado da sessão)",
+								fix: "abra uma sessão com projeto válido",
+							},
+						];
+				const text = buildMemoryReportText(checks, state?.projectId);
+				(pi as unknown as { sendMessage?: (msg: { customType: string; content: string; display?: boolean }) => void }).sendMessage?.({
+					customType: "memory_report",
+					content: text,
+					display: true,
+				});
 				return;
 			}
 			if (command !== "config") {
-				ctx.ui.notify("Uso: /memory config ou /memory info", "info");
+				ctx.ui.notify("Uso: /memory config ou /memory info — painel: /memory-panel ou Alt+M", "info");
 				return;
 			}
 
-			const current = getModelProcessorConfig();
-			const option = await ctx.ui.select("Memory configuration", [
-				`Model processor (${modelKey(current)})`,
-			]);
+			const { model: current, source } = resolveModelProcessorConfig();
+			const options = [
+				`Model processor (${current ? modelKey(current) : "—"})`,
+				...(source === "override"
+					? ["Seguir modelo atual (remover override)"]
+					: []),
+			];
+			const option = await ctx.ui.select("Memory configuration", options);
 			if (option === undefined) return;
+			if (option.startsWith("Seguir modelo atual")) {
+				try {
+					clearModelProcessorConfig();
+					const next = resolveModelProcessorConfig();
+					ctx.ui.notify(
+						`Processor segue settings.json: ${next.model ? modelKey(next.model) : "—"}`,
+						"info",
+					);
+				} catch (err) {
+					ctx.ui.notify(`Não foi possível remover o override: ${(err as Error).message}`, "error");
+				}
+				return;
+			}
 			await chooseModelProcessor(ctx);
 		},
 	});
